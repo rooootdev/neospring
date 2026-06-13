@@ -1,0 +1,45 @@
+name: build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build
+        run: |
+          xcodebuild build \
+            -project neospring.xcodeproj \
+            -scheme neospring \
+            -configuration Release \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: package
+        run: |
+          mkdir -p Payload
+          cp -r DerivedData/Build/Products/Release-iphoneos/neospring.app Payload/
+          zip -r neospring.ipa Payload
+
+      - name: delete latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest --json tagName &>/dev/null 2>&1; then
+            gh release delete latest --yes
+          fi
+          git push --delete origin latest 2>/dev/null || true
+
+      - name: create latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create latest neospring.ipa --title "Latest Build" --notes "build ${{ github.sha }}"
